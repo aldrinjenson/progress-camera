@@ -15,11 +15,18 @@ const stamp = (t: number) => {
 };
 
 /** "Hair temples_2026-11-26_154209.jpg": the collection and time live in the name, so a restore needs nothing else. */
-export const photoFileName = (collection: string, t: number, n = 0) =>
-  `${safe(collection)}_${stamp(t)}${n ? `-${n}` : ''}.jpg`;
+export const photoFileName = (collection: string, t: number, n = 0, ext = 'jpg') =>
+  `${safe(collection)}_${stamp(t)}${n ? `-${n}` : ''}.${ext}`;
+
+/** Lower-case extension of a file name or uri ("jpg" when unknown). Imports keep their original format. */
+export const extOf = (name: string) => {
+  const m = name.split('?')[0].match(/\.(jpe?g|png|heic|heif|webp)$/i);
+  const e = m ? m[1].toLowerCase() : 'jpg';
+  return e === 'jpeg' ? 'jpg' : e;
+};
 
 export function parsePhotoFileName(name: string): { collection: string; takenAt: number } | null {
-  const m = name.match(/^(.+)_(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})(?:-\d+)?\.jpe?g$/i);
+  const m = name.match(/^(.+)_(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})(?:-\d+)?\.(?:jpe?g|png|heic|heif|webp)$/i);
   if (!m) return null;
   const [, collection, y, mo, d, h, mi, s] = m;
   return { collection, takenAt: new Date(+y, +mo - 1, +d, +h, +mi, +s).getTime() };

@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Go } from '../App';
 import { dayN, fmtDate, Photo, photosOf, photoUri, Store } from './store';
 import { C, ui } from './ui';
+import { pickFromGallery } from './importer';
 
 type Mode = 'grid' | 'compare' | 'flipbook';
 const COLS = 3;
@@ -19,6 +20,20 @@ export default function TimelineScreen({ store, go }: { store: Store; go: Go }) 
   const [open, setOpen] = useState<Photo | null>(null);
   const [frame, setFrame] = useState(0);
   const [compareIdx, setCompareIdx] = useState<number | null>(null);
+  const [importing, setImporting] = useState(false);
+
+  const importFromGallery = async () => {
+    if (importing) return;
+    setImporting(true);
+    try {
+      const picked = await pickFromGallery();
+      if (picked.length) await store.importPhotos(current.id, picked);
+    } catch (e) {
+      Alert.alert("Couldn't import", String(e));
+    } finally {
+      setImporting(false);
+    }
+  };
 
   useEffect(() => {
     if (mode !== 'flipbook' || photos.length < 2) return;
@@ -38,7 +53,9 @@ export default function TimelineScreen({ store, go }: { store: Store; go: Go }) 
           <Text style={ui.link}>‹ Camera</Text>
         </Pressable>
         <Text style={ui.title}>{current.name}</Text>
-        <View style={{ width: 70 }} />
+        <Pressable onPress={importFromGallery} disabled={importing} style={{ width: 70, alignItems: 'flex-end' }}>
+          <Text style={[ui.link, importing && { color: C.muted }]}>{importing ? 'Adding…' : '+ Add'}</Text>
+        </Pressable>
       </View>
 
       <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 12 }}>
@@ -50,7 +67,7 @@ export default function TimelineScreen({ store, go }: { store: Store; go: Go }) 
       </View>
 
       {photos.length === 0 ? (
-        <Text style={[ui.dim, { padding: 16 }]}>No photos yet. Take the first one: that's Day 1.</Text>
+        <Text style={[ui.dim, { padding: 16 }]}>No photos yet. Take the first one (that's Day 1), or tap + Add to bring in older photos from your gallery.</Text>
       ) : mode === 'grid' ? (
         <FlatList
           data={[...photos].reverse()}

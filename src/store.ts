@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Directory, File, Paths } from 'expo-file-system';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { canUseGallery, listGallery, photoFileName, saveToGallery } from './gallery';
+import { canUseGallery, extOf, listGallery, photoFileName, saveToGallery } from './gallery';
 
 export type Facing = 'front' | 'back';
 // weekday follows expo-notifications: 1 = Sunday … 7 = Saturday.
@@ -103,19 +103,44 @@ export function useStore() {
     return photos.length;
   }, [update]);
 
+  /** Moves (camera) or copies (import) a file into app storage as a new photo. Full quality, no re-encode. */
+  const storePhoto = async (collectionId: string, srcUri: string, takenAt: number, copy: boolean): Promise<Photo> => {
+    const dir = photoDir();
+    if (!dir.exists) dir.create({ intermediates: true });
+    const name = stateRef.current?.collections.find((c) => c.id === collectionId)?.name ?? 'Photo';
+    const ext = extOf(srcUri);
+    let n = 0;
+    while (new File(dir, photoFileName(name, takenAt, n, ext)).exists) n++;
+    const file = photoFileName(name, takenAt, n, ext);
+    const src = new File(srcUri);
+    if (copy) await src.copy(new File(dir, file));
+    else await src.move(new File(dir, file));
+    return { id: uid(), collectionId, file, takenAt };
+  };
+
   const addPhoto = useCallback(
     async (collectionId: string, tempUri: string) => {
-      const dir = photoDir();
-      if (!dir.exists) dir.create({ intermediates: true });
-      const name = stateRef.current?.collections.find((c) => c.id === collectionId)?.name ?? 'Photo';
-      const takenAt = Date.now();
-      let n = 0;
-      while (new File(dir, photoFileName(name, takenAt, n)).exists) n++;
-      const file = photoFileName(name, takenAt, n);
-      await new File(tempUri).move(new File(dir, file)); // full quality, no re-encode
-      const id = uid();
-      update((s) => ({ ...s, photos: [...s.photos, { id, collectionId, file, takenAt }] }));
+      const p = await storePhoto(collectionId, tempUri, Date.now(), false);
+      update((s) => ({ ...s, photos: [...s.photos, p] }));
       backupPending();
+    },
+    [update]
+  );
+
+  /** Adds photos picked from the gallery, dated by when they were taken (EXIF), not when imported. */
+  const importPhotos = useCallback(
+    async (collectionId: string, picked: { uri: string; takenAt: number }[]) => {
+      const added: Photo[] = [];
+      for (const x of picked) {
+        try {
+          added.push(await storePhoto(collectionId, x.uri, x.takenAt, true));
+        } catch (e) {
+          console.warn('import failed', x.uri, e);
+        }
+      }
+      if (added.length) update((s) => ({ ...s, photos: [...s.photos, ...added] }));
+      backupPending();
+      return added.length;
     },
     [update]
   );
@@ -175,7 +200,7 @@ export function useStore() {
     [update]
   );
 
-  return { state, setReminder, addPhoto, backupPending, restoreFromGallery, deletePhoto, setNote, addCollection, deleteCollection, select, setFacing };
+  return { state, setReminder, addPhoto, importPhotos, backupPending, restoreFromGallery, deletePhoto, setNote, addCollection, deleteCollection, select, setFacing };
 }
 
 export type Store = ReturnType<typeof useStore>;

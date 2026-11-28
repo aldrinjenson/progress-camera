@@ -1,6 +1,7 @@
 import { Directory, File } from 'expo-file-system';
 import { dayN, Photo, photosOf, photoUri, State } from './store';
 import { pad } from './reminders';
+import { extOf } from './gallery';
 
 const safe = (name: string) => name.replace(/[\\/:*?"<>|]/g, '-').trim() || 'Collection';
 
@@ -9,7 +10,8 @@ const stamp = (t: number) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
 };
 
-const exportName = (p: Photo, first: number) => `${stamp(p.takenAt)}_day${dayN(first, p.takenAt)}.jpg`;
+const exportName = (p: Photo, first: number) => `${stamp(p.takenAt)}_day${dayN(first, p.takenAt)}.${extOf(p.file)}`;
+const MIME: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', heic: 'image/heic', heif: 'image/heif', webp: 'image/webp' };
 
 /**
  * Copies collections into a folder the user picks (e.g. Download/Progress Camera).
@@ -40,7 +42,7 @@ export async function exportToFolder(state: State, collectionIds: string[]) {
         continue;
       }
       const bytes = await new File(photoUri(p)).bytes();
-      await dir.createFile(fname, 'image/jpeg').write(bytes);
+      await dir.createFile(fname, MIME[extOf(p.file)] ?? 'image/jpeg').write(bytes);
       copied++;
     }
 
