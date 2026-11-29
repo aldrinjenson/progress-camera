@@ -5,6 +5,8 @@ import type { Go } from '../App';
 import { dayN, fmtDate, Photo, photosOf, photoUri, Store } from './store';
 import { C, ui } from './ui';
 import { pickFromGallery } from './importer';
+import { openInPhotos } from './gallery';
+import ZoomableImage from './ZoomableImage';
 
 type Mode = 'grid' | 'compare' | 'flipbook';
 const COLS = 3;
@@ -126,6 +128,22 @@ export default function TimelineScreen({ store, go }: { store: Store; go: Go }) 
 
 function Viewer({ photo, day, store, close }: { photo: Photo; day: number; store: Store; close: () => void }) {
   const [note, setNote] = useState(photo.note ?? '');
+  const [menu, setMenu] = useState(false);
+  // read the live record: the gallery backup may finish while this screen is open
+  const assetId = store.state?.photos.find((p) => p.id === photo.id)?.assetId;
+
+  const openGallery = async () => {
+    setMenu(false);
+    if (!assetId) {
+      store.backupPending();
+      return Alert.alert('Not in the gallery yet', 'The gallery copy is still being saved. Try again in a moment.');
+    }
+    try {
+      await openInPhotos(assetId);
+    } catch (e) {
+      Alert.alert("Couldn't open the gallery", String(e));
+    }
+  };
   const back = () => {
     store.setNote(photo.id, note);
     close();
@@ -149,11 +167,11 @@ function Viewer({ photo, day, store, close }: { photo: Photo; day: number; store
           <Text style={ui.link}>‹ Back</Text>
         </Pressable>
         <Text style={[ui.label, { color: C.bone }]}>Day {day} · {fmtDate(photo.takenAt)}</Text>
-        <Pressable onPress={del}>
-          <Text style={[ui.link, { color: C.danger }]}>Delete</Text>
+        <Pressable onPress={() => setMenu((m) => !m)} hitSlop={12}>
+          <Text style={[ui.link, { fontSize: 22, paddingHorizontal: 8 }]}>⋯</Text>
         </Pressable>
       </View>
-      <Image source={{ uri: photoUri(photo) }} style={{ width: '100%', flex: 1 }} resizeMode="contain" />
+      <ZoomableImage uri={photoUri(photo)} />
       <TextInput
         value={note}
         onChangeText={setNote}
@@ -162,6 +180,31 @@ function Viewer({ photo, day, store, close }: { photo: Photo; day: number; store
         placeholderTextColor="#666"
         style={{ color: C.bone, fontSize: 16, padding: 16, borderTopWidth: 1, borderTopColor: C.edge }}
       />
+      {menu && (
+        <>
+          <Pressable style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} onPress={() => setMenu(false)} />
+          <View style={menuStyle}>
+            <Pressable onPress={openGallery} style={{ padding: 14 }}>
+              <Text style={ui.text}>Open in Google Photos</Text>
+            </Pressable>
+            <Pressable onPress={() => { setMenu(false); del(); }} style={{ padding: 14, borderTopWidth: 1, borderTopColor: C.edge }}>
+              <Text style={[ui.text, { color: C.danger }]}>Delete photo</Text>
+            </Pressable>
+          </View>
+        </>
+      )}
     </SafeAreaView>
   );
 }
+
+const menuStyle = {
+  position: 'absolute' as const,
+  top: 96,
+  right: 12,
+  backgroundColor: C.surface,
+  borderRadius: 12,
+  borderWidth: 1,
+  borderColor: C.edge,
+  minWidth: 220,
+  elevation: 8,
+};

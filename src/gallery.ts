@@ -69,3 +69,20 @@ export const fileExists = (uri: string) => {
     return false;
   }
 };
+
+const GOOGLE_PHOTOS = 'com.google.android.apps.photos';
+const FLAG_GRANT_READ_URI_PERMISSION = 1;
+
+/**
+ * Opens the gallery copy (assetId is its content:// uri) in Google Photos, so you
+ * can check it was backed up. Falls back to whatever gallery app the phone has.
+ */
+export async function openInPhotos(assetId: string) {
+  const { startActivityAsync } = await import('expo-intent-launcher');
+  const params = { data: assetId, type: 'image/*', flags: FLAG_GRANT_READ_URI_PERMISSION };
+  try {
+    await startActivityAsync('android.intent.action.VIEW', { ...params, packageName: GOOGLE_PHOTOS });
+  } catch {
+    await startActivityAsync('android.intent.action.VIEW', params);
+  }
+}
